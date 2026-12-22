@@ -1,0 +1,24 @@
+# Render Blueprint: free web service running the API with the click worker embedded.
+# Postgres (Neon) and Redis (Redis Cloud) are external free tiers; paste their URLs when prompted.
+services:
+  - type: web
+    name: url-shortener
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    # Free plan has no pre-deploy step, so migrate on boot (safe with a single instance).
+    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: DATABASE_URL # Neon connection string, as given (postgresql://...?sslmode=require)
+        sync: false
+      - key: REDIS_URL # Redis Cloud: redis://default:<password>@<host>:<port>
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: CLICK_STREAM_MAXLEN
+        value: "50000"
+      # Render's proxy sits in front of the app; trust X-Forwarded-For so rate limiting sees real IPs.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
