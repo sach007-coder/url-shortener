@@ -108,6 +108,8 @@ async def run() -> None:
                 log.info("wrote %d clicks", n)
         except Exception:
             log.exception("consume failed, retrying")
+            # Redo setup: if Redis lost the stream (restart, flush), the group must be recreated.
+            recovered = False
             await asyncio.sleep(1)
 
 

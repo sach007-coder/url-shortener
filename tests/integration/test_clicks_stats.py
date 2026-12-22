@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -93,3 +94,19 @@ async def test_stats_requires_owner(client: AsyncClient, auth: dict[str, str]) -
     assert (await client.get(f"/api/links/{code}/stats", headers=other)).status_code == 404
     anon_code = await _code(client)  # anonymous links have no owner, so no one sees their stats
     assert (await client.get(f"/api/links/{anon_code}/stats", headers=auth)).status_code == 404
+
+
+async def test_worker_recovers_when_stream_is_lost(client: AsyncClient) -> None:
+    """A Redis restart without persistence drops the stream and group; the worker recreates them."""
+    code = await _code(client)
+    task = asyncio.create_task(consumer.run())
+    try:
+        await asyncio.sleep(0.2)  # group created
+        await redis.delete(settings.click_stream)  # simulate Redis losing the stream
+        await asyncio.sleep(0.2)  # worker hits NOGROUP and goes into retry
+        await client.get(f"/{code}")
+        async with asyncio.timeout(5):
+            while await _click_count() == 0:  # noqa: ASYNC110 (polling Postgres, no event)
+                await asyncio.sleep(0.1)
+    finally:
+        task.cancel()
